@@ -10,7 +10,15 @@ import { WeeklyView } from './components/WeeklyView';
 import { createDefaultSchedule } from './data/defaultSchedule';
 import { useFocusTimer } from './hooks/useFocusTimer';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { auth, signInWithGoogle, signOutUser, testConnection } from './lib/firebase';
+import {
+  auth,
+  formatAuthError,
+  refreshCurrentUser,
+  signInWithGitHub,
+  signInWithGoogle,
+  signOutUser,
+  testConnection,
+} from './lib/firebase';
 import {
   createCloudTask,
   deleteCloudTask,
@@ -97,12 +105,15 @@ function CyberDeckApp() {
 
   // Firebase Auth & Sync state
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncTone, setSyncTone] = useState<'info' | 'error'>('info');
   const [cloudError, setCloudError] = useState<Error | null>(null);
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
+  const canWriteCloud = Boolean(user && emailVerified);
 
   if (cloudError) {
     throw cloudError;
@@ -147,6 +158,7 @@ function CyberDeckApp() {
     void testConnection();
     const unsub = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      setEmailVerified(Boolean(nextUser?.emailVerified));
       setAuthReady(true);
     });
     return unsub;
@@ -174,10 +186,14 @@ function CyberDeckApp() {
         if (!active) return;
         if (cloudTasks.length > 0) {
           setTasks(cloudTasks);
+          setSyncTone('info');
           setSyncMessage(`Synced ${cloudTasks.length} blocks from cloud.`);
         } else {
+          setSyncTone('info');
           setSyncMessage(
-            'Cloud account is empty. Click "Overwrite Cloud with Current View" to upload your current schedule.'
+            user.emailVerified
+              ? 'Cloud account is empty. Click "Overwrite Cloud with Current View" to upload your current schedule.'
+              : 'Verify the link sent to your inbox first, then upload your schedule to start syncing.'
           );
         }
       },
@@ -212,13 +228,13 @@ function CyberDeckApp() {
         )
       );
       showToast(nextCompleted ? `Completed "${task.title}"` : `Reopened "${task.title}"`);
-      if (user) {
+      if (canWriteCloud && user) {
         void toggleCloudTaskCompletion(user.uid, task.id, nextCompleted, completedDate).catch(
           (err) => setCloudError(err instanceof Error ? err : new Error(String(err)))
         );
       }
     },
-    [user, showToast]
+    [canWriteCloud, user, showToast]
   );
 
   const handleQuickMoveDay = useCallback(
@@ -234,7 +250,7 @@ function CyberDeckApp() {
         )
       );
       showToast(`Moved "${task.title}" to ${nextDay}`);
-      if (user) {
+      if (canWriteCloud && user) {
         void rescheduleCloudTask(
           user.uid,
           task.id,
@@ -246,7 +262,7 @@ function CyberDeckApp() {
         ).catch((err) => setCloudError(err instanceof Error ? err : new Error(String(err))));
       }
     },
-    [user, showToast]
+    [canWriteCloud, user, showToast]
   );
 
   const handleSaveTask = useCallback(
@@ -263,7 +279,7 @@ function CyberDeckApp() {
       if (existing) {
         setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)));
         showToast(`Updated "${saved.title}"`);
-        if (user) {
+        if (canWriteCloud && user) {
           void updateCloudTaskDetails(user.uid, saved).catch((err) =>
             setCloudError(err instanceof Error ? err : new Error(String(err)))
           );
@@ -272,7 +288,7 @@ function CyberDeckApp() {
         setTasks((prev) => [...prev, saved]);
         setSelectedDay(saved.day);
         showToast(`Added "${saved.title}" to ${saved.day}`);
-        if (user) {
+        if (canWriteCloud && user) {
           void createCloudTask(user.uid, saved).catch((err) =>
             setCloudError(err instanceof Error ? err : new Error(String(err)))
           );
@@ -282,7 +298,7 @@ function CyberDeckApp() {
       setEditorOpen(false);
       setEditingTask(null);
     },
-    [user, showToast]
+    [canWriteCloud, user, showToast]
   );
 
   const handleDeleteTask = useCallback(
@@ -292,43 +308,43 @@ function CyberDeckApp() {
       setEditorOpen(false);
       setEditingTask(null);
       if (target) showToast(`Deleted "${target.title}"`);
-      if (user) {
+      if (canWriteCloud && user) {
         void deleteCloudTask(user.uid, taskId).catch((err) =>
           setCloudError(err instanceof Error ? err : new Error(String(err)))
         );
       }
     },
-    [user, showToast]
+    [canWriteCloud, user, showToast]
   );
 
   const handleResetWeek = useCallback(() => {
     const current = tasksRef.current;
     setTasks(resetWeekCompletions(current));
     showToast('Weekly completions reset.');
-    if (user) {
+    if (canWriteCloud && user) {
       void resetCloudWeekCompletions(user.uid, current).catch((err) =>
         setCloudError(err instanceof Error ? err : new Error(String(err)))
       );
     }
-  }, [user, showToast]);
+  }, [canWriteCloud, user, showToast]);
 
   const handleRestoreDefaults = useCallback(() => {
     const defaults = createDefaultSchedule();
     setTasks(defaults);
     setSelectedDay(todayDay);
     showToast('Restored default Wednesday schedule.');
-    if (user) {
+    if (canWriteCloud && user) {
       void replaceCloudSchedule(user.uid, defaults).catch((err) =>
         setCloudError(err instanceof Error ? err : new Error(String(err)))
       );
     }
-  }, [user, todayDay, showToast]);
+  }, [canWriteCloud, user, todayDay, showToast]);
 
   const handleChangePreferences = useCallback(
     (patch: Partial<UserPreferences>) => {
       setPreferences((prev) => {
         const next = { ...prev, ...patch };
-        if (user) {
+        if (canWriteCloud && user) {
           void saveCloudPreferences(user.uid, next).catch((err) =>
             setCloudError(err instanceof Error ? err : new Error(String(err)))
           );
@@ -339,7 +355,7 @@ function CyberDeckApp() {
         timer.reset(patch.timerMinutes);
       }
     },
-    [user, timer]
+    [canWriteCloud, user, timer]
   );
 
   const handleFocusTask = useCallback(
@@ -365,15 +381,59 @@ function CyberDeckApp() {
     setEditorOpen(true);
   }, []);
 
-  const handleSignIn = useCallback(async () => {
+  const handleSignInGoogle = useCallback(async () => {
     setAuthBusy(true);
     setSyncMessage('');
     try {
       await signInWithGoogle();
+      setSyncTone('info');
       showToast('Signed in to Cyber-deck cloud sync.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in cancelled.';
-      setSyncMessage(msg);
+      setSyncTone('error');
+      setSyncMessage(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  const handleSignInGitHub = useCallback(async () => {
+    setAuthBusy(true);
+    setSyncMessage('');
+    try {
+      const signedIn = await signInWithGitHub();
+      setEmailVerified(Boolean(signedIn.emailVerified));
+      setSyncTone('info');
+      setSyncMessage(
+        signedIn.emailVerified
+          ? `Signed in with GitHub as ${signedIn.displayName || signedIn.email}. Cloud sync is active.`
+          : 'Signed in with GitHub, but your primary email is not marked verified yet. Verify it on GitHub to unlock cloud writes.'
+      );
+      showToast('Signed in with GitHub.');
+    } catch (err) {
+      setSyncTone('error');
+      setSyncMessage(formatAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  const handleRefreshVerification = useCallback(async () => {
+    setAuthBusy(true);
+    try {
+      const refreshed = await refreshCurrentUser();
+      const verified = Boolean(refreshed?.emailVerified);
+      setEmailVerified(verified);
+      if (verified) {
+        setSyncTone('info');
+        setSyncMessage('Email verified! Cloud sync is now active.');
+        showToast('Email verified.');
+      } else {
+        setSyncTone('error');
+        setSyncMessage('Primary email is still unverified. Verify it in your account settings, then check again.');
+      }
+    } catch (err) {
+      setSyncTone('error');
+      setSyncMessage(formatAuthError(err));
     } finally {
       setAuthBusy(false);
     }
@@ -383,6 +443,8 @@ function CyberDeckApp() {
     setAuthBusy(true);
     try {
       await signOutUser();
+      setEmailVerified(false);
+      setSyncTone('info');
       setSyncMessage('Signed out. Changes are saved locally.');
       showToast('Signed out.');
     } finally {
@@ -391,17 +453,19 @@ function CyberDeckApp() {
   }, [showToast]);
 
   const handlePushLocalToCloud = useCallback(async () => {
-    if (!user) return;
+    if (!user || !emailVerified) return;
+    setSyncTone('info');
     setSyncMessage('Uploading schedule...');
     try {
       await replaceCloudSchedule(user.uid, tasksRef.current);
       await saveCloudPreferences(user.uid, preferences);
+      setSyncTone('info');
       setSyncMessage(`Uploaded ${tasksRef.current.length} blocks to cloud.`);
       showToast('Cloud schedule updated.');
     } catch (err) {
       setCloudError(err instanceof Error ? err : new Error(String(err)));
     }
-  }, [user, preferences, showToast]);
+  }, [user, emailVerified, preferences, showToast]);
 
   const toggleFloatingWidget = useCallback(() => {
     handleChangePreferences({ widgetPinned: !preferences.widgetPinned });
@@ -480,11 +544,15 @@ function CyberDeckApp() {
         {view === 'settings' && (
           <SettingsView
             user={user}
+            emailVerified={emailVerified}
             authBusy={authBusy}
             syncMessage={syncMessage}
+            syncTone={syncTone}
             preferences={preferences}
             tasks={tasks}
-            onSignIn={() => void handleSignIn()}
+            onSignInGoogle={() => void handleSignInGoogle()}
+            onSignInGitHub={() => void handleSignInGitHub()}
+            onRefreshVerification={() => void handleRefreshVerification()}
             onSignOut={() => void handleSignOut()}
             onPushLocalToCloud={() => void handlePushLocalToCloud()}
             onChangePreferences={handleChangePreferences}

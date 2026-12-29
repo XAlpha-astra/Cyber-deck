@@ -85,11 +85,11 @@ vercel --prod
 
 ### Enabling Cloud Sync on Your Vercel Domain
 
-If you want Google sign-in and Firestore cross-device sync enabled on your deployed site:
+If you want cross-device Firestore sync enabled on your deployed site:
 
-1. Open your project in the Firebase Console.
-2. Go to **Authentication → Settings → Authorized domains**.
-3. Add your Vercel domain (for example, `your-app.vercel.app` or your custom domain).
+1. Open your project in the Firebase Console (`ai-studio-applet-webapp-e72f4`).
+2. Go to **Authentication → Settings → Authorized domains** and add your Vercel domain (for example, `your-app.vercel.app` or your custom domain) to fix `auth/unauthorized-domain`.
+3. To sign in with **GitHub**, create a GitHub OAuth App with Firebase's callback URL, then enable **GitHub** under **Authentication → Sign-in method** in the Firebase Console using your Client ID and Client Secret.
 
 > **Note:** Review `firestore.rules` before sharing the app broadly or pointing it at a production Firebase project.
 

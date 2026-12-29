@@ -1,6 +1,18 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Cloud, CloudOff, Download, LogIn, LogOut, RotateCcw, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  Download,
+  Github,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  RotateCcw,
+  Upload,
+} from 'lucide-react';
 import type {
   NeonIntensity,
   ScheduleTask,
@@ -11,11 +23,15 @@ import { exportScheduleCsv, exportScheduleMarkdown } from '../utils/schedule';
 
 interface SettingsViewProps {
   user: User | null;
+  emailVerified: boolean;
   authBusy: boolean;
   syncMessage: string;
+  syncTone: 'info' | 'error';
   preferences: UserPreferences;
   tasks: ScheduleTask[];
-  onSignIn: () => void;
+  onSignInGoogle: () => void;
+  onSignInGitHub: () => void;
+  onRefreshVerification: () => void;
   onSignOut: () => void;
   onPushLocalToCloud: () => void;
   onChangePreferences: (next: Partial<UserPreferences>) => void;
@@ -25,11 +41,15 @@ interface SettingsViewProps {
 
 export function SettingsView({
   user,
+  emailVerified,
   authBusy,
   syncMessage,
+  syncTone,
   preferences,
   tasks,
-  onSignIn,
+  onSignInGoogle,
+  onSignInGitHub,
+  onRefreshVerification,
   onSignOut,
   onPushLocalToCloud,
   onChangePreferences,
@@ -63,46 +83,83 @@ export function SettingsView({
       {/* Cloud Sync */}
       <section
         aria-label="Cloud sync"
-        className="rounded-xl border border-[var(--oled-border)] bg-[var(--oled-surface)] p-5 space-y-4"
+        className="rounded-xl border border-[var(--oled-border)] bg-[var(--oled-surface)] p-5 space-y-5"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            {user ? (
-              <Cloud className="h-5 w-5 text-[var(--neon)] shrink-0 mt-0.5" aria-hidden="true" />
-            ) : (
-              <CloudOff className="h-5 w-5 text-[var(--oled-text-dim)] shrink-0 mt-0.5" aria-hidden="true" />
-            )}
-            <div>
-              <h2 className="font-display text-base font-semibold text-[var(--oled-text)]">
-                Cloud Sync
-              </h2>
-              <p className="mt-1 text-sm text-[var(--oled-text-muted)] leading-relaxed">
-                {user
+        <div className="flex items-start gap-3">
+          {user && emailVerified ? (
+            <Cloud className="h-5 w-5 text-[var(--neon)] shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <CloudOff className="h-5 w-5 text-[var(--oled-text-dim)] shrink-0 mt-0.5" aria-hidden="true" />
+          )}
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-base font-semibold text-[var(--oled-text)]">
+              Cloud Sync
+            </h2>
+            <p className="mt-1 text-sm text-[var(--oled-text-muted)] leading-relaxed">
+              {user
+                ? emailVerified
                   ? `Signed in as ${user.displayName || user.email}. Changes sync live across devices.`
-                  : 'Currently saving locally in this browser. Sign in with Google to sync your schedule across devices.'}
-              </p>
-              {syncMessage && (
-                <p className="mt-2 font-mono-num text-xs text-[var(--neon-soft)]">
-                  {syncMessage}
-                </p>
-              )}
-            </div>
+                  : `Signed in as ${user.displayName || user.email || 'GitHub user'}. Verify your primary email on your provider account to unlock cloud writes.`
+                : 'Currently saving locally in this browser. Sign in with GitHub or Google to sync your schedule across devices.'}
+            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!user ? (
+        {syncMessage && (
+          <div
+            role={syncTone === 'error' ? 'alert' : 'status'}
+            className={`flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs leading-relaxed ${
+              syncTone === 'error'
+                ? 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                : 'border-[var(--oled-border-strong)] bg-[#050b07] text-[var(--neon-soft)]'
+            }`}
+          >
+            {syncTone === 'error' ? (
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[var(--neon)]" aria-hidden="true" />
+            )}
+            <span className="break-words">{syncMessage}</span>
+          </div>
+        )}
+
+        {!user ? (
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               disabled={authBusy}
-              onClick={onSignIn}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--neon)] px-4 py-2 text-xs font-semibold text-[#030503] hover:brightness-110 disabled:opacity-50 cursor-pointer"
+              onClick={onSignInGitHub}
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--neon)] px-4 py-2.5 text-xs font-semibold text-[#030503] hover:brightness-110 disabled:opacity-50 cursor-pointer"
             >
-              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <Github className="h-4 w-4" aria-hidden="true" />
+              <span>{authBusy ? 'Signing in...' : 'Sign in with GitHub'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={onSignInGoogle}
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--oled-border-strong)] bg-[var(--oled-elevated)] px-4 py-2.5 text-xs font-semibold text-[var(--oled-text)] hover:border-[var(--neon-soft)] disabled:opacity-50 cursor-pointer"
+            >
+              <LogIn className="h-4 w-4" aria-hidden="true" />
               <span>{authBusy ? 'Signing in...' : 'Sign in with Google'}</span>
             </button>
-          ) : (
-            <>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!emailVerified && (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={onRefreshVerification}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--neon)] px-3.5 py-2 text-xs font-semibold text-[#030503] hover:brightness-110 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Check verification status</span>
+              </button>
+            )}
+
+            {emailVerified && (
               <button
                 type="button"
                 onClick={onPushLocalToCloud}
@@ -111,18 +168,19 @@ export function SettingsView({
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Overwrite Cloud with Current View</span>
               </button>
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--oled-border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--oled-text)] hover:border-[var(--neon-soft)] cursor-pointer"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Sign out</span>
-              </button>
-            </>
-          )}
-        </div>
+            )}
+
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={onSignOut}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--oled-border-strong)] px-3.5 py-2 text-xs font-medium text-[var(--oled-text)] hover:border-[var(--neon-soft)] cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign out</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Workspace Preferences */}
