@@ -1,0 +1,6 @@
+{
+  "name": "Cyber-deck",
+  "description": "An OLED green daily-weekly study, lab, and sprint tracker with inline editing, focus timer, and a quick-access desktop widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

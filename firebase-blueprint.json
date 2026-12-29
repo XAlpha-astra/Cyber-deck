@@ -1,0 +1,163 @@
+{
+  "entities": {
+    "ScheduleTask": {
+      "title": "ScheduleTask",
+      "description": "A single editable daily/weekly study, lab, or sprint block in Cyber-deck.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the task owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "day": {
+          "type": "string",
+          "description": "Day of the week the block is scheduled on.",
+          "enum": ["Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday"]
+        },
+        "blockLabel": {
+          "type": "string",
+          "description": "Human-readable block label such as Block 1 or Sprint 1.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "type": "string",
+          "description": "Track classification for filtering and visual balance.",
+          "enum": ["labs", "certs", "audit", "custom"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise task headline.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed task instructions and deliverables.",
+          "maxLength": 1000
+        },
+        "notes": {
+          "type": "string",
+          "description": "User progress notes, target domains, or checksum references.",
+          "maxLength": 2000
+        },
+        "startTime": {
+          "type": "string",
+          "description": "24-hour start time (HH:MM).",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "endTime": {
+          "type": "string",
+          "description": "24-hour end time (HH:MM).",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "durationMins": {
+          "type": "number",
+          "description": "Block duration in minutes (5 to 720)."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the block is completed for the current cycle."
+        },
+        "completedDate": {
+          "type": "string",
+          "description": "ISO date string when marked done, or empty string.",
+          "maxLength": 32
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Deterministic tie-break ordering within a day (0 to 1000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the task was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "day",
+        "blockLabel",
+        "category",
+        "title",
+        "description",
+        "notes",
+        "startTime",
+        "endTime",
+        "durationMins",
+        "completed",
+        "completedDate",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user Cyber-deck workspace preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the preferences owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekStartDay": {
+          "type": "string",
+          "description": "Starting day for the weekly schedule view.",
+          "enum": ["Wednesday", "Monday", "Sunday"]
+        },
+        "neonIntensity": {
+          "type": "string",
+          "description": "OLED green accent intensity preference.",
+          "enum": ["subtle", "standard", "vivid"]
+        },
+        "widgetPinned": {
+          "type": "boolean",
+          "description": "Whether the in-app floating quick-access widget stays open."
+        },
+        "timerMinutes": {
+          "type": "number",
+          "description": "Default focus timer duration in minutes (5 to 240)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when preferences were last saved."
+        }
+      },
+      "required": [
+        "ownerId",
+        "weekStartDay",
+        "neonIntensity",
+        "widgetPinned",
+        "timerMinutes",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ScheduleTask" },
+      "description": "Private schedule tasks owned exclusively by userId."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Private workspace settings document (prefId = 'settings') owned exclusively by userId."
+    }
+  }
+}

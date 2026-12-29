@@ -1,0 +1,205 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isValidDay(day) {
+      return day in ['Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday'];
+    }
+
+    function isValidCategory(category) {
+      return category in ['labs', 'certs', 'audit', 'custom'];
+    }
+
+    function isValidTime(val) {
+      return val is string && val.size() == 5 && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isValidTaskData(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isValidDay(data.day)
+        && data.blockLabel is string && data.blockLabel.size() >= 1 && data.blockLabel.size() <= 60
+        && isValidCategory(data.category)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 1000
+        && data.notes is string && data.notes.size() <= 2000
+        && isValidTime(data.startTime)
+        && isValidTime(data.endTime)
+        && data.durationMins is number && data.durationMins >= 5 && data.durationMins <= 720
+        && data.completed is bool
+        && data.completedDate is string && data.completedDate.size() <= 32
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasExactTaskKeys(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'day',
+        'blockLabel',
+        'category',
+        'title',
+        'description',
+        'notes',
+        'startTime',
+        'endTime',
+        'durationMins',
+        'completed',
+        'completedDate',
+        'sortOrder',
+        'createdAt',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId',
+        'day',
+        'blockLabel',
+        'category',
+        'title',
+        'description',
+        'notes',
+        'startTime',
+        'endTime',
+        'durationMins',
+        'completed',
+        'completedDate',
+        'sortOrder',
+        'createdAt',
+        'updatedAt'
+      ]);
+    }
+
+    function isValidPreferencesData(data, userId) {
+      return data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.weekStartDay in ['Wednesday', 'Monday', 'Sunday']
+        && data.neonIntensity in ['subtle', 'standard', 'vivid']
+        && data.widgetPinned is bool
+        && data.timerMinutes is number && data.timerMinutes >= 5 && data.timerMinutes <= 240
+        && data.updatedAt is timestamp;
+    }
+
+    function hasExactPreferenceKeys(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'weekStartDay',
+        'neonIntensity',
+        'widgetPinned',
+        'timerMinutes',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId',
+        'weekStartDay',
+        'neonIntensity',
+        'widgetPinned',
+        'timerMinutes',
+        'updatedAt'
+      ]);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow get: if isOwner(userId) && isValidId(taskId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(taskId)
+        && hasExactTaskKeys(incoming())
+        && isValidTaskData(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(taskId)
+        && hasExactTaskKeys(incoming())
+        && isValidTaskData(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: toggle completion
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedDate', 'updatedAt'])
+          // Action: reschedule day/time/order
+          || incoming().diff(existing()).affectedKeys().hasOnly(['day', 'startTime', 'endTime', 'durationMins', 'sortOrder', 'updatedAt'])
+          // Action: edit task details
+          || incoming().diff(existing()).affectedKeys().hasOnly(['day', 'blockLabel', 'category', 'title', 'description', 'notes', 'startTime', 'endTime', 'durationMins', 'completed', 'completedDate', 'sortOrder', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(taskId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId) && isValidId(prefId) && prefId == 'settings';
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(prefId)
+        && prefId == 'settings'
+        && hasExactPreferenceKeys(incoming())
+        && isValidPreferencesData(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(prefId)
+        && prefId == 'settings'
+        && hasExactPreferenceKeys(incoming())
+        && isValidPreferencesData(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'weekStartDay',
+          'neonIntensity',
+          'widgetPinned',
+          'timerMinutes',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId)
+        && isValidId(prefId)
+        && prefId == 'settings'
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
